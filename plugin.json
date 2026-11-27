@@ -4,12 +4,12 @@
   "version": "0.1.5",
   "description": "Four explicit session handoffs between Codex and Claude Code, with portable terminal launch and duplicate protection.",
   "author": {
-    "name": "Compound Labs",
+    "name": "Isaiah Kim",
     "url": "https://github.com/kyisaiah47"
   },
   "homepage": "https://github.com/kyisaiah47/session-handoffs",
   "repository": "https://github.com/kyisaiah47/session-handoffs",
-  "license": "LicenseRef-Compound-Labs-Proprietary",
+  "license": "LicenseRef-Isaiah-Kim-Proprietary",
   "extensions": {
     "com.openai": {
       "requires_local_executor": true,
@@ -17,7 +17,7 @@
         "displayName": "Session Handoffs",
         "shortDescription": "Hand off work between agents",
         "longDescription": "Four explicit session handoffs between Codex and Claude Code, with portable terminal launch and duplicate protection. Supports Codex and Claude Code. See the repository for setup requirements, tested behavior, and limitations.",
-        "developerName": "Compound Labs",
+        "developerName": "Isaiah Kim",
         "category": "Developer Tools",
         "websiteURL": "https://github.com/kyisaiah47/session-handoffs",
         "supportURL": "https://github.com/kyisaiah47/session-handoffs/issues",
