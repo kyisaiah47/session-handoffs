@@ -148,6 +148,65 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(shlex.split(runner.read_text().splitlines()[1])[1:], command)
         self.assertNotIn("Fix the parser", runner.read_text())
 
+    def load_module(self):
+        spec = importlib.util.spec_from_file_location("handoff", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def assertRefusedBeforeReservation(self, result, message):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertFalse(self.events.exists())
+        self.assertEqual(list(self.state.glob("*.json")) if self.state.exists() else [], [])
+
+    def test_invalid_operation_ids_are_refused(self):
+        for bad in ("", ".hidden", "_underscore-first", "../escape", "has space", "x" * 81, "slash/inside"):
+            with self.subTest(operation=bad):
+                self.assertRefusedBeforeReservation(self.invoke(operation=bad), "--id must be")
+
+    def test_empty_and_oversized_prompts_are_refused(self):
+        self.prompt.write_text("   \n\t\n", encoding="utf-8")
+        self.assertRefusedBeforeReservation(self.invoke(), "prompt must be nonempty")
+        self.prompt.write_text("x" * 60_001, encoding="utf-8")
+        self.assertRefusedBeforeReservation(self.invoke(), "prompt exceeds 60 KB")
+
+    def test_missing_destination_and_directory_are_refused(self):
+        result = self.invoke("--client-command-json", json.dumps(["no-such-client-for-handoff-tests"]))
+        self.assertRefusedBeforeReservation(result, "executable is unavailable")
+        command = self.command()
+        command[command.index("--cwd") + 1] = str(self.root / "missing")
+        result = subprocess.run(command, env=self.env, text=True, capture_output=True)
+        self.assertRefusedBeforeReservation(result, "handoff:")
+
+    def test_shared_state_directory_is_refused(self):
+        self.state.mkdir(mode=0o755)
+        os.chmod(self.state, 0o755)
+        self.assertRefusedBeforeReservation(self.invoke(), "state directory must be private")
+
+    def test_linux_tries_terminals_in_documented_order(self):
+        module = self.load_module()
+        args = type("Args", (), {"terminal_command_json": None})()
+        receiver = [sys.executable, "handoff.py", "run", "/state/receipt.json"]
+        available = {"gnome-terminal": "/usr/bin/gnome-terminal", "xterm": "/usr/bin/xterm"}
+        with mock.patch.object(module.sys, "platform", "linux"), \
+                mock.patch.object(module.shutil, "which", side_effect=available.get):
+            self.assertEqual(module.terminal_command(args, receiver, self.root / "unused"),
+                             ["/usr/bin/gnome-terminal", "--", *receiver])
+        with mock.patch.object(module.sys, "platform", "linux"), \
+                mock.patch.object(module.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "no supported visible terminal"):
+                module.terminal_command(args, receiver, self.root / "unused")
+
+    def test_missing_terminal_leaves_reserved_uncertain_receipt(self):
+        result = self.invoke("--terminal-command-json", json.dumps(["no-such-terminal-for-handoff-tests"]))
+        self.assertEqual(result.returncode, 1)
+        data = self.receipt()
+        self.assertEqual(data["status"], "launch-uncertain")
+        self.assertIn("executable is unavailable", data["error"])
+        self.assertEqual(self.invoke().returncode, 2)
+        self.assertFalse(self.events.exists())
+
     def test_each_copied_skill_runs_without_repository_assets(self):
         package = SCRIPT.parents[1]
         for skill in sorted((package / "skills").iterdir()):
